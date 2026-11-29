@@ -4,6 +4,7 @@
 !/.gitignore
 !/.gitattributes
 !/README.md
+!/Operation.md
 !/start.bat
 !/my-agent/
 
@@ -13,4 +14,7 @@ __pycache__/
 .env
 config.toml
 _agent_log.jsonl
+_agent_builds.json
+_agent_runs.jsonl
+_backup/
 _trash/

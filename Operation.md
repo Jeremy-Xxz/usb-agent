@@ -1,0 +1,413 @@
+# USB 隨身 Agent 完整操作流程（Operation）
+
+這份文件教你把 agent 裝起來、啟動、日常使用，以及遇到問題怎麼辦。提供**兩個方案**，依你的情況二選一：
+
+| | 方案一：USB 隨身版 | 方案二：電腦本機版 |
+|---|---|---|
+| 適合 | 想帶著走，插到不同的 Windows 電腦就能用 | 固定在自己的電腦上用 |
+| 電腦上要裝什麼 | 不用（Git 只在準備 USB 時用一次） | Git、Python、Ollama |
+| 模型引擎 | llama.cpp（放在 USB 裡） | Ollama |
+| 啟動方式 | 雙擊 `start.bat` | 在終端機執行 `python my-agent\local_agent.py` |
+| 載入模型 | 受 USB 速度影響，第一次約 1～2 分鐘 | 通常很快 |
+| 作業系統 | Windows | Windows 為主；Mac／Linux 理論上可行，**未實測** |
+| 筆記與設定放哪 | USB 根目錄的 `notes\`、`data\` | 下載下來的專案資料夾裡的 `notes\`、`data\` |
+
+> 想要「可攜」又想要速度？方案一的做法可以原封不動搬到電腦硬碟上（把磁碟機代號換成資料夾路徑），`start.bat` 照樣能用，載入模型會快很多。
+
+**閱讀提示**
+
+- 指令都是在 **PowerShell** 輸入（提示字元像 `PS E:\>`）。
+- 文中的 `E:\` 是範例，請換成你實際的磁碟機或資料夾路徑。
+- 本文件適用 v0.5.x。每個版本的功能請看 [README.md](README.md)。
+
+---
+
+## 一、先搞清楚：GitHub 上有什麼，沒有什麼
+
+| 在 GitHub 上（用 git 抓） | 不在 GitHub 上（要自己準備） |
+|---|---|
+| `start.bat` 啟動檔 | 模型檔（約 2.5GB） |
+| `my-agent\` 全部程式碼 | llama.cpp 或 Ollama（模型引擎） |
+| `README.md`、`Operation.md` | 嵌入式 Python（方案一）或系統 Python（方案二） |
+|  | `workspace\`、`notes\`、`data\` 你自己的資料與 API key |
+
+模型、執行環境、API key 和筆記**刻意不放 GitHub**：檔案太大，也避免 key 外洩。
+
+---
+
+# 方案一：USB 隨身版
+
+最後 USB 的樣子：
+
+```
+E:\
+├─ start.bat            ← 來自 GitHub
+├─ README.md            ← 來自 GitHub
+├─ Operation.md         ← 來自 GitHub
+├─ my-agent\            ← 來自 GitHub
+│  ├─ launcher.py
+│  ├─ local_agent.py
+│  ├─ providers.py
+│  └─ web_tools.py
+├─ runtime\
+│  ├─ llama\            llama-server.exe 等檔案
+│  └─ python\           python.exe 等檔案
+├─ models\model.gguf
+├─ workspace\           預設的整理資料夾
+├─ notes\               筆記（存筆記時自動產生）
+└─ data\keys.env        雲端 API key（選用，自己建立）
+```
+
+## 1-1　準備 USB
+
+1. 確認是 **USB 3.0 以上**（看外殼或包裝），USB 2.0 載入模型會非常慢。
+2. 格式化成 **exFAT**：在檔案總管對磁碟機按右鍵 → 格式化 → 檔案系統選 exFAT → 勾選快速格式化。**格式化會清除所有內容**，請先備份。
+3. 確認磁碟機代號（例如 `E:`）。
+
+## 1-2　從 GitHub 抓程式
+
+前提：電腦已安裝 Git。
+
+```powershell
+cd E:\
+git config --global --add safe.directory E:/
+git init -b main
+git remote add origin https://github.com/Jeremy-Xxz/usb-agent.git
+git fetch --tags
+git checkout -t origin/main
+```
+
+- 不用 `git clone`，是因為 USB 根目錄常有隱藏的系統資料夾，`clone` 會因為「資料夾不是空的」而失敗。
+- 成功後 `E:\` 會出現 `start.bat`、`README.md`、`my-agent\` 等檔案。
+- 確認版本：`git describe --tags --always`
+
+## 1-3　建立資料夾
+
+```powershell
+mkdir runtime\llama, runtime\python, models, workspace
+```
+
+> PowerShell 的 `mkdir` 要用**逗號**分隔多個資料夾，用空格會報錯。
+
+## 1-4　放入 llama.cpp（本地模型引擎）
+
+1. 到 GitHub 搜尋 **ggml-org/llama.cpp**，進入 **Releases** 頁面，打開最新版。
+2. 在 Assets 清單找 Windows 的 **cpu-x64** 壓縮檔（檔名大致是 `llama-bXXXX-bin-win-cpu-x64.zip`，版本號與命名可能隨時間改變）。
+3. 解壓縮，把裡面**所有檔案**放進 `E:\runtime\llama\`。
+4. 確認 `llama-server.exe` 直接在 `E:\runtime\llama\` 底下，**不是**在多一層子資料夾裡。
+
+CPU 版任何 Windows 電腦都能跑。
+
+## 1-5　放入模型
+
+1. 到 **Hugging Face** 搜尋 `Qwen3.5-4B GGUF`（建議選 Qwen 官方或知名量化者發佈的）。
+2. 在 Files 分頁找 **Q4_K_M** 的 `.gguf` 檔（約 2.5GB），下載。
+3. 放進 `E:\models\`，**改名為 `model.gguf`**。
+
+> 之後想換模型，只要換掉檔案並維持 `model.gguf` 這個名字，不需要改任何程式。選模型時盡量挑支援「工具呼叫（tools）」的，否則 agent 無法正常操作檔案。
+
+**（建議）先單獨測試模型：**
+
+```powershell
+& E:\runtime\llama\llama-server.exe -m E:\models\model.gguf --port 8080 --jinja
+```
+
+等出現類似 `server is listening` 的訊息後，瀏覽器打開 `http://localhost:8080`，隨便問一句話，能回答就代表引擎和模型都正常。測完在 PowerShell 按 `Ctrl + C` 關閉。
+
+## 1-6　放入嵌入式 Python 並安裝套件
+
+1. 到 python.org 的 Downloads → Windows，選 **3.12 或 3.13**，下載 **Windows embeddable package (64-bit)** 的 zip（太新的版本，有些套件可能還沒有對應的安裝檔）。
+2. 解壓縮到 `E:\runtime\python\`，確認 `python.exe` 直接在這個資料夾裡。
+3. 在同一個資料夾找到 `python3xx._pth`（xx 依版本而定，例如 `python312._pth`），用記事本開啟，把 `#import site` 前面的 `#` 刪掉，存檔。**沒做這步，後面裝的套件會找不到。**
+4. 下載 `get-pip.py`（網址 `https://bootstrap.pypa.io/get-pip.py`，在瀏覽器另存新檔），放進 `E:\runtime\python\`。
+5. 在 PowerShell 依序執行：
+
+```powershell
+& E:\runtime\python\python.exe E:\runtime\python\get-pip.py
+& E:\runtime\python\python.exe -m pip install openai ddgs
+```
+
+安裝時出現「scripts are installed in ... which is not on PATH」的警告可以忽略。
+
+6. 驗證：
+
+```powershell
+& E:\runtime\python\python.exe -c "import openai; from ddgs import DDGS; print('OK')"
+```
+
+看到 `OK` 才算成功。
+
+## 1-7　啟動
+
+雙擊 `E:\start.bat`。正常的畫面像這樣：
+
+```
+==============================================
+  USB 隨身 Agent  v0.x.x
+==============================================
+正在啟動本地模型……（從 USB 第一次載入可能需要 1～2 分鐘）
+網路連線：已連線
+雲端模型：groq 尚未設定 key（需要時輸入 /key；不設定就只用本地）
+  載入中… 已等待 12 秒
+模型已就緒（耗時 98 秒）。
+
+要整理哪個資料夾？直接按 Enter 使用預設的 E:\workspace
+資料夾路徑（可直接把資料夾拖進視窗）：
+```
+
+- 按 Enter 就是使用 `E:\workspace`；也可以把資料夾拖進視窗，或直接把資料夾拖到 `start.bat` 圖示上。
+- agent **只能存取你選的那個資料夾**。
+- 看到「你：」就可以輸入任務了。
+
+---
+
+# 方案二：電腦本機版（Ollama）
+
+不用 USB，直接裝在電腦上。模型由 **Ollama** 負責，agent 程式用系統的 Python 執行。
+
+## 2-1　安裝必要軟體
+
+| 軟體 | 取得方式 | 備註 |
+|---|---|---|
+| Git | git-scm.com | |
+| Python 3.12 或 3.13 | python.org | 安裝時**勾選 Add python.exe to PATH** |
+| Ollama | ollama.com | 安裝後會在背景執行 |
+
+確認安裝成功（版本號會不同）：
+
+```powershell
+git --version
+python --version
+ollama --version
+```
+
+## 2-2　從 GitHub 抓程式
+
+挑一個放置位置（路徑建議不要有空白），例如 `D:\agent`：
+
+```powershell
+git clone https://github.com/Jeremy-Xxz/usb-agent.git D:\agent
+cd D:\agent
+```
+
+## 2-3　安裝套件
+
+```powershell
+python -m pip install openai ddgs
+python -c "import openai; from ddgs import DDGS; print('OK')"
+```
+
+看到 `OK` 才算成功。
+
+## 2-4　下載模型
+
+到 ollama.com/library 找模型，挑一個**有 tools 標籤**、約 4B 的 Qwen 系列。以 `qwen3:4b` 為例：
+
+```powershell
+ollama pull qwen3:4b
+ollama list
+```
+
+> 模型名稱會隨時間更新，以 `ollama list` 顯示的名稱為準。名稱和預設不同時，執行前先設定：
+>
+> ```powershell
+> $env:LOCAL_MODEL = "你在 ollama list 看到的名稱"
+> ```
+
+## 2-5　啟動
+
+```powershell
+cd D:\agent
+python my-agent\local_agent.py D:\想整理的資料夾
+```
+
+最後的資料夾路徑可以省略，省略的話會用目前所在的資料夾。啟動後的畫面、指令和用法與方案一相同。
+
+**（選用）做一個雙擊啟動的檔案：** 在 `D:\agent` 建立 `agent.bat`（注意：這個檔案不會被 Git 追蹤，也不在專案內），內容：
+
+```bat
+@echo off
+cd /d "%~dp0"
+python my-agent\local_agent.py "%~1"
+pause
+```
+
+## 2-6　Mac／Linux（未實測）
+
+`local_agent.py` 本身沒有綁定 Windows，理論上可以用。差異：指令用 `python3`、路徑用 `/`、啟動時不會有 `start.bat`。因為我沒有在這些系統上實測過，遇到問題請到 Issues 回報。
+
+---
+
+# 共通：日常使用
+
+## 指令
+
+| 指令 | 作用 |
+|---|---|
+| `/help` | 說明 |
+| `/model` | 查看目前用哪個模型 |
+| `/model cloud` / `/model local` | 切換雲端／本地 |
+| `/key` | 輸入雲端 API key（只存在這次執行的記憶體） |
+| `/reset` | 清除對話記憶，同時解除「已讀取網路內容」的限制 |
+| `/undo` | 復原上一批移動、回收、寫入檔案的操作 |
+| `/quit` | 離開（方案一會自動關閉模型） |
+
+## 任務範例
+
+| 想做的事 | 可以這樣說 |
+|---|---|
+| 整理檔案 | `列出所有檔案，建議怎麼分類`，確認後再說 `照你的建議整理` |
+| 查資料 | `查一下 Python 的 pathlib 怎麼用，附上來源` |
+| 存筆記 | `把剛剛查到的重點整理成筆記存起來` |
+| 寫程式 | `幫我寫一個 hello.py，印出今天日期` |
+| 改程式 | `把 hello.py 裡的 print 改成印兩行` |
+
+## 每個動作都會先問你
+
+移動、建立資料夾、存筆記、寫入檔案，畫面會顯示提案，輸入 `y` 才執行：
+
+- `y`：執行
+- `n`：拒絕
+- `a`：本輪全部同意（**寫入檔案不接受這個選項**，每份差異都要你看過）
+
+每次回答後會顯示 `[使用模型]`，例如 `本地 model` 或 `雲端 groq（…）`，可以確認資料有沒有離開電腦。
+
+---
+
+# 共通：雲端模型（選用）
+
+預設**只用本地**，不設定 key，雲端功能完全不會啟用。
+
+1. 到 Groq 的 console（`console.groq.com/keys`）建立 API key。
+2. 用下列**任一種**方式提供 key：
+   - **（最安全）** 啟動後輸入 `/key`，貼上 key。輸入時畫面不會顯示，只存在這次執行的記憶體，關掉就消失。
+   - 建立檔案 `data\keys.env`（在專案根目錄，方案一是 USB 根目錄），內容一行：`GROQ_API_KEY=你的key`。**這是明碼存放**，USB 或電腦遺失就等於 key 外洩，建議放進加密區（例如 VeraCrypt）。
+   - 設定環境變數 `GROQ_API_KEY`。
+3. 使用方式：
+   - 本地失敗時，agent 會**先問你**要不要改用雲端。
+   - 輸入 `/model cloud` 可以主動切到雲端，會再次提醒哪些內容會被送出。
+   - 不想讓先前讀過的檔案內容被送出，先輸入 `/reset`。
+
+建立 `keys.env` 的方式（以 `E:\` 為例）：
+
+```powershell
+mkdir E:\data
+notepad E:\data\keys.env
+```
+
+存檔後確認檔名是 `keys.env`，不是 `keys.env.txt`（檔案總管 → 檢視 → 顯示 → 副檔名）。
+
+Groq 免費方案有每分鐘請求數和 token 的上限，實際數字請看你帳號的後台。對話太長可能被拒絕，這時畫面會顯示失敗原因，並退回本地。
+
+---
+
+# 共通：安全須知
+
+- **網路內容只當資料**：搜尋結果、網頁都可能夾帶惡意指令，agent 被要求忽略。
+- **讀過網路內容後**，檔案操作一律逐項確認（`a` 失效），輸入 `/reset` 才解除。
+- **agent 無法讀取 `data\` 資料夾**，key 不會出現在對話裡。
+- **agent 無法修改自己的程式**（`my-agent\`、`start.bat`）、備份和復原紀錄。
+- **只整理你選的資料夾**，不要選整個磁碟機（程式會拒絕）。
+- **第一次先用測試資料夾**練習，熟悉提案與 `/undo` 之後，再整理重要資料。
+
+---
+
+# 共通：更新與備份
+
+**更新程式**（在專案資料夾，方案一是 `E:\`，方案二是 `D:\agent`）：
+
+```powershell
+git pull
+```
+
+**退回舊版本：**
+
+```powershell
+git tag                 # 列出所有版本
+git checkout v0.3.1     # 切到指定版本
+git checkout main       # 回到最新
+```
+
+**備份：**
+
+| 要備份什麼 | 為什麼 |
+|---|---|
+| `runtime\` 和 `models\`（方案一） | 重新準備很花時間，換新 USB 時直接複製 |
+| `notes\` | 你的筆記，不在 GitHub 上 |
+| `data\keys.env` | key 只在這裡，備份要放在安全的地方 |
+
+程式碼本身不需要備份，GitHub 上就有。
+
+---
+
+# 共通：環境變數（進階，選用）
+
+| 名稱 | 用途 |
+|---|---|
+| `AGENT_CTX` | 模型上下文長度，預設 16384；記憶體不足或啟動失敗時改成 `8192`（方案一） |
+| `AGENT_CLOUD` | `groq`（預設）、`custom`、`off`（完全停用雲端） |
+| `AGENT_CLOUD_MODEL` | 覆寫雲端模型名稱 |
+| `LOCAL_MODEL` | 本地模型名稱（方案二用 Ollama 時常會用到） |
+| `LOCAL_BASE_URL` | 本地模型的位址，預設是 Ollama 的 `http://127.0.0.1:11434/v1` |
+| `AGENT_REGION` | 搜尋地區，例如 `tw-tzh` |
+| `AGENT_SERVER_ARGS` | 傳給 llama-server 的額外參數（方案一） |
+| `AGENT_KEY_FILE` | key 檔案位置，預設 `data\keys.env` |
+| `AGENT_NOTES_DIR` | 筆記資料夾，預設 `notes\` |
+
+在 PowerShell 臨時設定的寫法（只對這個視窗有效）：
+
+```powershell
+$env:AGENT_CTX = "8192"
+```
+
+---
+
+# 常見問題
+
+| 狀況 | 原因與處理 |
+|---|---|
+| `git` 報 `dubious ownership` | 執行 `git config --global --add safe.directory E:/`（路徑換成你的） |
+| `mkdir` 報「找不到接受引數的位置參數」 | PowerShell 要用逗號分隔：`mkdir a, b, c` |
+| `start.bat` 視窗一閃就消失 | 改在 PowerShell 用 `& E:\start.bat` 啟動，就能看到錯誤訊息 |
+| 找不到 `llama-server.exe` | 解壓時多包了一層資料夾，把裡面的檔案移到 `runtime\llama\` 最上層 |
+| `No module named openai`（或 `ddgs`） | 方案一：`._pth` 的 `#import site` 沒有刪掉 `#`，或 pip 沒裝成功；方案二：用 `python -m pip install openai ddgs` 重裝 |
+| 模型伺服器異常結束 | 可能是記憶體不足。設 `AGENT_CTX=8192`，或換更小的模型 |
+| 載入模型要好幾分鐘 | USB 速度慢。第二次啟動通常較快；改用可攜式 SSD 差很多 |
+| 方案二出現連線錯誤（Connection error） | Ollama 沒在執行。開啟 Ollama 應用程式，或在另一個視窗執行 `ollama serve` |
+| 方案二說找不到模型 | 模型名稱不符。用 `ollama list` 確認，並設定 `$env:LOCAL_MODEL` |
+| 說模型不支援 tools | 換一個有 tools 標籤的模型 |
+| 網路顯示「未連線」但其實有網路 | 少數公司或學校網路會擋掉檢查用的連線，只影響畫面顯示，搜尋仍可能可用 |
+| 搜尋失敗 | 搜尋套件是非官方方式，偶爾被限流，稍後再試 |
+| 模型亂選工具或參數填錯 | 4B 小模型的限制。任務講得更具體，寫程式與改檔案建議用 `/model cloud` |
+| Groq 回報額度或請求過大 | 免費方案限制，會自動退回本地；縮短對話或 `/reset` |
+
+---
+
+# 檢查清單
+
+**方案一（USB 隨身版）**
+
+- [ ] USB 是 USB 3.0 以上，已格式化成 exFAT
+- [ ] `git checkout` 成功，有 `start.bat` 和 `my-agent\`
+- [ ] `runtime\llama\llama-server.exe` 存在
+- [ ] `models\model.gguf` 存在
+- [ ] `runtime\python\python.exe` 存在，`._pth` 已取消 `#import site`
+- [ ] `import openai; from ddgs import DDGS` 驗證顯示 `OK`
+- [ ] `workspace\` 已建立
+- [ ] 雙擊 `start.bat`，看到版本、網路狀態、「模型已就緒」
+- [ ] 試一句話，例如「列出所有檔案」，agent 有呼叫工具並回答
+
+**方案二（電腦本機版）**
+
+- [ ] `git`、`python`、`ollama` 三個指令都能執行
+- [ ] `git clone` 成功
+- [ ] `import openai; from ddgs import DDGS` 驗證顯示 `OK`
+- [ ] `ollama list` 看得到模型，且有 tools 支援
+- [ ] `python my-agent\local_agent.py` 啟動後看到「你：」
+- [ ] 試一句話，例如「列出所有檔案」，agent 有呼叫工具並回答
+
+---
+
+## 免責聲明
+
+這個 agent 會依照你的指示移動、改名、寫入檔案，也可能呼叫網路與雲端服務。雖然每個動作都會先請你確認，也提供 `/undo`，但**使用前請先備份重要資料**，並自行承擔使用風險。本專案是個人學習專案，沒有經過完整的安全審查。
