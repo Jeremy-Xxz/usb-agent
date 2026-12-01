@@ -10,7 +10,7 @@
 - **方案一：USB 隨身版**（llama.cpp，插上 Windows 電腦就能用）
 - **方案二：電腦本機版**（Ollama，直接裝在自己的電腦上）
 
-## 目前版本：v0.5.0
+## 目前版本：v0.5.2
 
 - 本地模型（llama.cpp + Qwen 4B GGUF），免安裝
 - 檔案整理：列出、讀取、建立資料夾、移動／改名、移到回收區
@@ -20,6 +20,7 @@
 - 連續對話（有記憶）
 - 上網查資料：搜尋（ddgs）、讀網頁、存成 Markdown 筆記
 - 雲端備援：預設只用本地；需要你同意才會把對話送到雲端（Groq），並顯示每次回答用了哪個模型
+- 執行程式：`run_command` 能執行 Python（`python 檔名.py`、`python -m unittest`）；放入 w64devkit 後也能編譯並執行 C/C++。每次執行都要你確認，有逾時、輸出上限，子程式拿不到你的 API key
 - 寫入防護：寫入一律逐項確認（不接受「全部同意」）；agent 無法修改自己的程式、`start.bat`、備份與復原紀錄；`/undo` 不會蓋掉你寫入後自己改過的內容
 - 網路安全防護：網路內容只當資料；禁止連到本機與內網；讀過網路內容後，檔案操作一律逐項確認
 
@@ -32,9 +33,11 @@ E:\
 │  ├─ launcher.py      啟動模型、等待就緒、執行 Agent
 │  ├─ local_agent.py   Agent 核心
 │  ├─ providers.py     模型來源、雲端同意、API key 處理
+│  ├─ runner.py        受限的指令執行（Python、C/C++）
 │  └─ web_tools.py     搜尋、抓網頁、HTML 轉文字
 ├─ runtime\
 │  ├─ llama\           llama.cpp（llama-server.exe）
+│  ├─ cc\            （選用）C/C++ 編譯器 w64devkit
 │  └─ python\          嵌入式 Python（已安裝 openai 套件）
 ├─ models\model.gguf   本地模型
 ├─ notes\              筆記（save_note 存放處，不在版本控制內）
@@ -86,6 +89,23 @@ AGENT_CLOUD_KEY=你的key
 
 網址必須是 https。也可以不寫 `AGENT_CLOUD_KEY`，啟動後用 `/key` 輸入。想完全停用雲端，寫 `AGENT_CLOUD=off`。
 
+## 執行程式與 C/C++（v0.5.2）
+
+**Python（不需額外設定）**：`python 檔名.py [參數]`、`python -m unittest [參數]`。
+
+**C/C++（選用）**：把可攜版 GCC（w64devkit）解壓到 `runtime\cc`，使 `runtime\cc\bin\g++.exe` 存在，啟動時會顯示「C/C++：已找到編譯器」。之後可以 `g++ main.cpp -o main.exe` 編譯，再用 `main.exe` 執行。
+
+安全規則（這**不是沙盒**，程式一旦執行，能存取你帳號能存取的檔案與網路）：
+
+- 不經過 shell：沒有 `&&`、管線、重新導向；指令只能是固定格式，路徑不能有空白或引號
+- 每次執行都要你確認，畫面會顯示完整指令與程式碼風險提醒（網路、刪檔、執行其他程式等）
+- 只能執行工作資料夾內的檔案；agent 自己的程式、備份、回收區都不能執行
+- C/C++ 只能用固定的編譯參數；**只能執行這個 agent 自己編譯出的 .exe**，編譯後被改動過就拒絕執行
+- 逾時預設 30 秒（最多 120 秒），輸出過多會被終止；程式不能要求鍵盤輸入
+- 子程式拿不到環境變數（API key 等），輸出中的已知 key 會被遮成 `***`
+- 讀過網路內容後禁止執行指令，需先 `/reset`
+- 每次執行都記錄在工作資料夾的 `_agent_runs.jsonl`
+
 ## 環境變數（選用）
 
 以下設定除了環境變數，雲端相關的（`AGENT_CLOUD*`）也可以寫在 `data\keys.env`。
@@ -95,6 +115,7 @@ AGENT_CLOUD_KEY=你的key
 | `AGENT_CTX` | 模型上下文長度，預設 16384（記憶體不足可改 8192） |
 | `AGENT_REGION` | 搜尋地區，例如 `tw-tzh`；不設就用套件預設 |
 | `AGENT_NOTES_DIR` | 筆記資料夾，預設是 USB 根目錄下的 `notes\` |
+| `AGENT_CC_DIR` | C/C++ 編譯器的 `bin` 資料夾，預設找 `runtime\cc\bin` |
 | `AGENT_SERVER_ARGS` | 傳給 llama-server 的額外參數 |
 | `LOCAL_MODEL` | 本地模型名稱 |
 | `GROQ_API_KEY` | Groq 的 API key（也可用 `/key` 或 `data\keys.env`） |
@@ -112,6 +133,8 @@ git pull
 
 ## 版本紀錄
 
+- **v0.5.2**：`run_command`：執行 Python（含 unittest）與 C/C++（編譯器為選用）；固定格式指令、逐次確認、逾時與輸出上限、環境變數過濾、輸出遮蔽 key、只能執行自己編譯的 .exe、風險掃描提醒、執行紀錄（內含 v0.5.1 的 Python 執行）
+
 - **v0.5.0**：`write_file`、`edit_file`、差異預覽、自動備份、寫入可 `/undo`、`read_file` 支援 offset、agent 自我保護
 
 - **v0.4.1**：雲端相關設定（`AGENT_CLOUD`、`AGENT_CLOUD_URL`、`AGENT_CLOUD_MODEL`、`AGENT_CLOUD_KEY_NAME`）也可以寫在 `data\keys.env`，不必設環境變數
@@ -127,5 +150,4 @@ git pull
 
 ## 規劃中
 
-- v0.5.1 受限的指令執行（`run_command`：白名單、逾時、逐次確認）
 - v0.6 長期記憶

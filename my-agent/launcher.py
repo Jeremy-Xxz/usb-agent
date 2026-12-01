@@ -22,6 +22,7 @@ os.environ.setdefault("LOCAL_MODEL", "model")
 try:
     import local_agent
     import providers
+    import runner
     import web_tools
 except ImportError as e:
     print(f"缺少必要套件或檔案：{e}")
@@ -73,6 +74,7 @@ def report_network():
     else:
         print("網路連線：未連線（離線模式：只能使用本地功能，查資料與雲端無法使用）")
     print(providers.describe_cloud(providers.cloud_provider()))
+    print(runner.describe_status(runner.find_compiler(providers.USB)))
 
 
 def main():

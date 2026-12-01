@@ -65,19 +65,20 @@ def local_provider():
 
 
 def cloud_provider():
-    """依環境變數 AGENT_CLOUD 建立雲端來源：groq（預設）、custom、off。"""
-    which = os.environ.get("AGENT_CLOUD", "groq").strip().lower()
+    """依設定 AGENT_CLOUD 建立雲端來源：groq（預設）、custom、off。
+    設定可寫在環境變數，或寫在 data\\keys.env（雙擊 start.bat 時用後者最方便）。"""
+    which = (read_key("AGENT_CLOUD") or "groq").strip().lower()
     if which == "off":
         return None
     if which == "custom":
-        base_url = os.environ.get("AGENT_CLOUD_URL", "").strip()
-        model = os.environ.get("AGENT_CLOUD_MODEL", "").strip()
-        key_name = os.environ.get("AGENT_CLOUD_KEY_NAME", "AGENT_CLOUD_KEY").strip()
+        base_url = read_key("AGENT_CLOUD_URL").strip()
+        model = read_key("AGENT_CLOUD_MODEL").strip()
+        key_name = (read_key("AGENT_CLOUD_KEY_NAME") or "AGENT_CLOUD_KEY").strip()
         name = "custom"
     elif which in CLOUD_PRESETS:
         preset = CLOUD_PRESETS[which]
         base_url, key_name, name = preset["base_url"], preset["key_name"], which
-        model = os.environ.get("AGENT_CLOUD_MODEL", preset["model"]).strip()
+        model = (read_key("AGENT_CLOUD_MODEL") or preset["model"]).strip()
     else:
         return None
     if not base_url.startswith("https://") or not model:
@@ -202,3 +203,22 @@ class Router:
                 self.used.append(p.label)
             return resp
         raise RuntimeError("所有模型來源都失敗了。" + "；".join(problems))
+
+
+def known_secrets(extra=""):
+    """目前已知的 key／token 字串，程式輸出在回傳給模型之前會先把它們遮掉。"""
+    import re
+    vals = {extra} if extra else set()
+    for k, v in os.environ.items():
+        if re.search(r"KEY|TOKEN|SECRET|PASSWORD", k, re.I) and len(v) >= 12:
+            vals.add(v)
+    try:
+        with open(KEY_FILE, encoding="utf-8") as f:
+            for line in f:
+                if "=" in line and not line.lstrip().startswith("#"):
+                    v = line.split("=", 1)[1].strip().strip('"').strip("'")
+                    if len(v) >= 12:
+                        vals.add(v)
+    except OSError:
+        pass
+    return sorted(vals, key=len, reverse=True)
