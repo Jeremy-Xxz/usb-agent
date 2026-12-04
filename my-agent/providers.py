@@ -99,6 +99,7 @@ class Router:
         self.local = local_provider()
         self.cloud = cloud_provider()
         self.prefer = "local"
+        self.share_memory = False  # 長期記憶是否可以送到雲端（預設不可以）
         self.session_ok = False   # 本次執行是否已同意傳送到雲端
         self.task_ok = False      # 本次任務是否已同意
         self.task_denied = False
@@ -114,6 +115,7 @@ class Router:
                  f"本地：{self.local.label}", describe_cloud(self.cloud)]
         if self.cloud:
             lines.append("雲端使用同意：" + ("本次執行已同意" if self.session_ok else "需要時會先問你"))
+            lines.append("長期記憶送到雲端：" + ("是" if self.share_memory else "否（預設）"))
         return "\n".join(lines)
 
     def used_label(self):
@@ -133,6 +135,7 @@ class Router:
             return
         print(f"切換到雲端後，之後的對話內容（包含這次已讀取的檔案與網頁內容）都會傳送到 {self.cloud.name}。")
         print("如果不想送出先前的內容，請先輸入 /reset 清除記憶。")
+        print("長期記憶" + ("也會一起送出。" if self.share_memory else "預設不會送出（/memory cloud on 可開啟）。"))
         if input("確定切換嗎？(y/n)：").strip().lower() in ("y", "yes", "是"):
             self.prefer, self.session_ok = "cloud", True
             print(f"已切換為雲端優先（{self.cloud.label}）。雲端失敗時會自動退回本地。")
@@ -162,6 +165,7 @@ class Router:
         p = self.cloud
         print(f"\n  可以改用雲端 {p.name}（{p.model}）。")
         print("  注意：對話內容（包含已讀取的檔案與網頁內容）會傳送到該服務。")
+        print("  長期記憶" + ("也會一起送出。" if self.share_memory else "預設不會送出（/memory cloud on 可開啟）。"))
         while True:
             ans = input("  允許嗎？ y=這次任務允許 / a=本次執行都允許 / n=不要：").strip().lower()
             if ans in ("y", "yes", "是"):
@@ -192,7 +196,9 @@ class Router:
                 print(f"  [備援] 改試 {p.label}")
             try:
                 client = OpenAI(base_url=p.base_url, api_key=p.key or "none", max_retries=0, timeout=600)
-                resp = client.chat.completions.create(model=p.model, messages=messages, tools=tools)
+                send = [{k: v for k, v in m.items() if k != "_memory"} for m in messages
+                        if p.kind == "local" or self.share_memory or not m.get("_memory")]
+                resp = client.chat.completions.create(model=p.model, messages=send, tools=tools)
             except Exception as e:
                 msg = redact(e, p.key)
                 print(f"  [{p.label}] 呼叫失敗：{msg}")
