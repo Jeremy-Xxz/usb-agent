@@ -258,6 +258,8 @@ pause
 | `/undo` | 復原上一批移動、回收、寫入檔案的操作 |
 | `/quit` | 離開（方案一會自動關閉模型） |
 
+> 退出 USB 前，請先用 `/quit` 離開。v0.6.1 起，直接按 X 關掉視窗也會自動關閉模型，但還是建議用 `/quit`。
+
 ## 任務範例
 
 | 想做的事 | 可以這樣說 |
@@ -479,6 +481,8 @@ $env:AGENT_CTX = "8192"
 | `No module named openai`（或 `ddgs`） | 方案一：`._pth` 的 `#import site` 沒有刪掉 `#`，或 pip 沒裝成功；方案二：用 `python -m pip install openai ddgs` 重裝 |
 | 模型伺服器異常結束 | 可能是記憶體不足。設 `AGENT_CTX=8192`，或換更小的模型 |
 | 載入模型要好幾分鐘 | USB 速度慢。第二次啟動通常較快；改用可攜式 SSD 差很多 |
+| 關掉視窗後，USB 無法退出（顯示使用中） | 模型伺服器 `llama-server.exe` 還留在背景。v0.6.1 起，直接關視窗也會一併關閉，下次啟動也會自動清掉上次留下的。舊版請在 PowerShell 執行 `taskkill /im llama-server.exe /f`，或到工作管理員結束它 |
+| 已經沒有 agent 在跑，USB 還是無法退出 | 檢查有沒有 PowerShell 或檔案總管視窗停在 USB 上（`cd E:\` 之後沒離開），把它們關掉或切到其他資料夾，再重新退出 |
 | 方案二出現連線錯誤（Connection error） | Ollama 沒在執行。開啟 Ollama 應用程式，或在另一個視窗執行 `ollama serve` |
 | 方案二說找不到模型 | 模型名稱不符。用 `ollama list` 確認，並設定 `$env:LOCAL_MODEL` |
 | 說模型不支援 tools | 換一個有 tools 標籤的模型 |

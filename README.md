@@ -10,7 +10,7 @@
 - **方案一：USB 隨身版**（llama.cpp，插上 Windows 電腦就能用）
 - **方案二：電腦本機版**（Ollama，直接裝在自己的電腦上）
 
-## 目前版本：v0.6.0
+## 目前版本：v0.6.1
 
 - 本地模型（llama.cpp + Qwen 4B GGUF），免安裝
 - 檔案整理：列出、讀取、建立資料夾、移動／改名、移到回收區
@@ -152,6 +152,8 @@ git pull
 ```
 
 ## 版本紀錄
+
+- **v0.6.1**：修正直接關掉視窗後模型伺服器（`llama-server.exe`）留在背景、USB 無法退出的問題（Windows Job Object）；啟動時自動清掉上次沒關乾淨的伺服器
 
 - **v0.6.0**：長期記憶（`remember`、`/remember`、`/memory`、`/forget`）、記憶預設不送雲端（`/memory cloud on|off`）、`search_notes` 筆記搜尋、記憶與 key 檔受保護、回答下方顯示帶入了幾筆記憶
 

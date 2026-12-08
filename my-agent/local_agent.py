@@ -18,7 +18,7 @@ import providers
 import runner
 import web_tools
 
-VERSION = "0.6.0"
+VERSION = "0.6.1"
 
 CTX = int(os.environ.get("AGENT_CTX", "16384"))  # 要和 launcher.py 傳給模型的 -c 一致
 MAX_STEPS = 10            # 單次任務最多呼叫幾輪工具
